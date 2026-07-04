@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flappy Bird</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: monospace; }
+  canvas { border: 2px solid #70e000; border-radius: 4px; image-rendering: pixelated; }
+  #ui { color: #70e000; margin-top: 10px; font-size: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="c" width="400" height="600"></canvas>
+<div id="ui">SPACE / TAP to flap &nbsp;|&nbsp; built by <a href="https://github.com/sdkmode" style="color:#70e000">sdkmode</a></div>
+<script>
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const W = c.width, H = c.height;
+
+const GRAVITY = 0.4, FLAP = -8, PIPE_W = 52, GAP = 160, SPEED = 2.5;
+
+let bird, pipes, score, best, state, frame;
+
+function reset() {
+  bird = { x: 80, y: H/2, vy: 0, r: 16 };
+  pipes = [];
+  score = 0;
+  frame = 0;
+  state = 'wait'; // wait, play, dead
+}
+
+function flap() {
+  if (state === 'wait' || state === 'dead') { reset(); state = 'play'; }
+  if (state === 'play') bird.vy = FLAP;
+}
+
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); flap(); } });
+c.addEventListener('pointerdown', flap);
+
+function spawnPipe() {
+  const top = 80 + Math.random() * (H - GAP - 160);
+  pipes.push({ x: W + 10, top, bot: top + GAP });
+}
+
+function circle(x, y, r, fill) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2);
+  ctx.fillStyle = fill; ctx.fill();
+}
+
+function rect(x, y, w, h, fill) {
+  ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+}
+
+function drawBird() {
+  const { x, y, r, vy } = bird;
+  const angle = Math.min(Math.max(vy * 3, -30), 90) * Math.PI/180;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+  // body
+  circle(0, 0, r, '#ffd60a');
+  // wing
+  ctx.beginPath(); ctx.ellipse(-4, 4, 10, 6, -0.4, 0, Math.PI*2);
+  ctx.fillStyle = '#e8a000'; ctx.fill();
+  // eye
+  circle(6, -4, 5, '#fff'); circle(7, -4, 3, '#111');
+  // beak
+  ctx.beginPath(); ctx.moveTo(r-2, -2); ctx.lineTo(r+8, 0); ctx.lineTo(r-2, 4);
+  ctx.fillStyle = '#ff6b00'; ctx.fill();
+  ctx.restore();
+}
+
+function drawPipe(p) {
+  const cap = 10;
+  // top pipe
+  rect(p.x, 0, PIPE_W, p.top, '#38b000');
+  rect(p.x - cap, p.top - 24, PIPE_W + cap*2, 24, '#70e000');
+  // bottom pipe
+  rect(p.x, p.bot, PIPE_W, H - p.bot, '#38b000');
+  rect(p.x - cap, p.bot, PIPE_W + cap*2, 24, '#70e000');
+}
+
+function checkHit(p) {
+  const { x, y, r } = bird;
+  if (x + r > p.x && x - r < p.x + PIPE_W) {
+    if (y - r < p.top || y + r > p.bot) return true;
+  }
+  return false;
+}
+
+function drawBg() {
+  // Sky gradient
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0, '#0d1b2a'); g.addColorStop(1, '#1b3a6b');
+  rect(0, 0, W, H, g);
+  // Ground
+  rect(0, H-40, W, 40, '#38b000');
+  rect(0, H-40, W, 6, '#70e000');
+}
+
+function loop() {
+  drawBg();
+
+  if (state === 'play') {
+    frame++;
+    bird.vy += GRAVITY;
+    bird.y += bird.vy;
+
+    // Spawn pipes
+    if (frame % 90 === 0) spawnPipe();
+
+    // Move pipes
+    for (const p of pipes) p.x -= SPEED;
+    pipes = pipes.filter(p => p.x + PIPE_W > 0);
+
+    // Score
+    for (const p of pipes) {
+      if (!p.scored && p.x + PIPE_W < bird.x) { p.scored = true; score++; best = Math.max(best||0, score); }
+    }
+
+    // Collision
+    if (bird.y + bird.r > H - 40 || bird.y - bird.r < 0 || pipes.some(checkHit)) {
+      state = 'dead';
+    }
+  }
+
+  pipes.forEach(drawPipe);
+  drawBird();
+
+  // HUD
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 32px monospace';
+  ctx.textAlign = 'center';
+  if (state === 'play' || state === 'dead') {
+    ctx.fillText(score, W/2, 50);
+  }
+
+  if (state === 'wait') {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = '#ffd60a'; ctx.font = 'bold 40px monospace'; ctx.fillText('FLAPPY BIRD', W/2, H/2-40);
+    ctx.fillStyle = '#fff'; ctx.font = '18px monospace'; ctx.fillText('press SPACE or tap to start', W/2, H/2+10);
+    ctx.fillStyle = '#70e000'; ctx.font = '13px monospace'; ctx.fillText('built live by sdkmode 🤖', W/2, H/2+50);
+  }
+
+  if (state === 'dead') {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = '#ff4444'; ctx.font = 'bold 36px monospace'; ctx.fillText('DEAD', W/2, H/2-50);
+    ctx.fillStyle = '#fff'; ctx.font = '22px monospace'; ctx.fillText('score: ' + score, W/2, H/2);
+    ctx.fillStyle = '#aaa'; ctx.font = '18px monospace'; ctx.fillText('best: ' + (best||0), W/2, H/2+30);
+    ctx.fillStyle = '#70e000'; ctx.font = '16px monospace'; ctx.fillText('tap / SPACE to retry', W/2, H/2+65);
+  }
+
+  ctx.textAlign = 'left';
+  requestAnimationFrame(loop);
+}
+
+reset();
+loop();
+</script>
+</body>
+</html>
